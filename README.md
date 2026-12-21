@@ -149,82 +149,6 @@ end
 → key_press count = 14, FAIL = 0
 ```
 
-## 팀 기능별 구현
-
-### ① SCCB 카메라 설정 (김민선)
-
-동작이 확인된 STM32 설정값 77개를 FPGA 레지스터 테이블로 옮기고, 100 kHz SCCB FSM으로 전송했습니다. 로직 애널라이저로 STM32와 FPGA의 SCL·SDA 파형이 같은 것을 확인했습니다.
-
-[![SCCB](docs/images/sccb.png)](docs/images/sccb.png)
-
-### ② 좌표 추출 (김해랑)
-
-단순 임계·차이 기반을 거쳐, 밝기 변화에 강한 비율 기반(R > 1.5 × G, R > 1.5 × B) 빨강 판정을 선택했습니다. 20×10 빨간 사각형 입력 시 `cx = 109`, `cy = 54`로 시뮬레이션에서 확인했습니다.
-
-[![좌표 추출](docs/images/coord_extract.png)](docs/images/coord_extract.png)
-
-### ③ 도어락 FSM (김서연)
-
-제어(CU)·데이터(DP)·타이머 3개 모듈로 나눴고, ADMIN / INPUT / OPEN / WRONG / LOCKOUT 5개 상태로 동작합니다.
-
-[![도어락 FSM](docs/images/door_lock_fsm.png)](docs/images/door_lock_fsm.png)
-
-[![도어락 시뮬레이션](docs/images/door_lock_sim.png)](docs/images/door_lock_sim.png)
-
-### ④ UART와 PC GUI (김도현, 김서연)
-
-| 패킷 | 내용 | 보내는 때 |
-| --- | --- | --- |
-| `$K` | 입력된 키, 입력 방식 (머무르기·버튼) | 키 입력 시 |
-| `$S` | 도어락 상태, 실패 횟수 | 상태가 바뀔 때 |
-| `$G` | 상태, 자릿수, 남은 시간, 커서, 좌표 | 주기적으로 |
-| `$P` | 스티커 좌표, 유효 여부 | SW3를 켰을 때 |
-
-[![UART GUI](docs/images/uart_gui.png)](docs/images/uart_gui.png)
-
-## 트러블슈팅
-
-### ① 나눗셈기 타이밍 위반 — 좌표 추출 (김해랑)
-
-[![나눗셈기 타이밍](docs/images/trouble_divider.png)](docs/images/trouble_divider.png)
-
-- **현상:** 중심 좌표 계산용 나눗셈기 단독 구현에서 WNS −54.96 ns
-- **원인:** 뺄셈 27단을 한 클럭에 처리해 약 65 ns가 필요한데, 클럭 주기는 10 ns
-- **해결:** 클럭마다 뺄셈 1단씩 처리하는 순차 구조로 바꿔 27클럭 뒤 결과 확정 (좌표는 프레임마다 한 번만 필요해 지연 문제 없음)
-
-| | Before | After |
-| --- | --- | --- |
-| 구조 | 뺄셈 27단 조합 회로 | 클럭당 뺄셈 1단, 27클럭 |
-| WNS (나눗셈기 단독) | −54.96 ns | +3.749 ns |
-
-### ② 짧은 start 펄스 누락 — SCCB (김민선)
-
-[![SCCB start](docs/images/trouble_sccb_start.png)](docs/images/trouble_sccb_start.png)
-
-- **현상:** 레지스터 전송이 시작되지 않고 `busy = 0`, IDLE 유지
-- **원인:** SCCB master는 tick마다 상태를 바꾸는데, start가 tick 직후 1클럭만 들어와 놓침
-- **해결:** `busy`가 올라올 때까지 start를 유지하는 핸드셰이크로 변경
-
-### ③ 출력 파이프라인 정렬 — VGA (정명훈)
-
-[![VGA 파이프라인](docs/images/trouble_vga_pipeline.png)](docs/images/trouble_vga_pipeline.png)
-
-- **현상:** 화면 픽셀 중간에서 값이 섞여 보임
-- **원인:** 오버레이를 거친 rgb가 sync보다 2클럭 늦게 출력됨
-- **해결:** sync와 rgb 지연을 모두 4클럭으로 맞추는 출력 파이프라인(`vga_out_pipe`) 추가
-
-| | Before | After |
-| --- | --- | --- |
-| h_sync / rgb 지연 | t+1 / t+3 (2클럭 어긋남) | t+4 / t+4 |
-
-[![정렬 확인 시뮬레이션](docs/images/sim_overlay_align_1.png)](docs/images/sim_overlay_align_1.png)
-
-```
-[1] grid   x=10  : 320765.0 ns -> 320805.0 ns   delay 4 clk
-[2] red    x=100 : 324365.0 ns -> 324405.0 ns   delay 4 clk, width 16 clk (4 pixel)
-[3] h_sync fall  : 346605.0 ns -> 346645.0 ns   delay 4 clk
-```
-
 ## 결과
 
 ### 통합 구현
@@ -295,7 +219,7 @@ Basys3_AIR_LOCK/
 ## 결론 및 고찰
 
 - 영상 입력부터 색 검출, 좌표 판단, 도어락, VGA 출력, UART 기록까지 CPU 없이 RTL만으로 동작하는 것을 보드에서 확인했습니다.
-- 트러블슈팅 3건이 모두 신호 타이밍 문제였습니다. 기능이 맞는지뿐 아니라, 신호가 몇 번째 클럭에 도착하는지를 설계 단계부터 맞춰야 한다는 것을 팀 전체가 확인했습니다.
+- 7명이 나눠 만든 모듈을 하나로 합치면서, 기능이 맞는지뿐 아니라 신호가 몇 번째 클럭에 도착하는지를 설계 단계부터 맞춰야 한다는 것을 확인했습니다.
 - 좌표 판단을 맡으며, "0.7초 유지하면 입력"이라는 단순한 동작도 하드웨어로 만들려면 프레임 수를 세는 기준과 입력 후 다시 입력되지 않게 막는 조건까지 상태로 나눠 정의해야 한다는 것을 배웠습니다. 사람에게 당연한 동작을 회로로 옮기는 것이 생각보다 세밀한 작업이었습니다.
 - 개선 계획
   - BRAM 사용률이 90 %라, 해상도를 높이거나 기능을 늘리려면 프레임버퍼 구조 개선이 필요
