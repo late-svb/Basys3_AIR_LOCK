@@ -1,9 +1,21 @@
 # AIR LOCK — 비접촉 종이 키패드 도어락 (Basys3 + OV7670)
 
-빨간 스티커를 붙인 막대로 종이 키패드의 숫자를 가리키면, 카메라(OV7670)가 스티커 위치를 찾아 키 입력으로 바꾸고 4자리 비밀번호 도어락을 여닫는 7인 팀 미니 프로젝트입니다. 영상 입력, 빨간색 검출, 중심 좌표 계산, 키 판단, 도어락 FSM, VGA 화면 표시, UART 기록 전송까지 모든 기능을 CPU 없이 SystemVerilog RTL로 구현했습니다. 통합 결과 100 MHz 타이밍을 만족했고(WNS +0.497 ns, 실패 경로 0), TOP UVM 검증에서 스코어보드 비교 209건 FAIL 0, 기능 커버리지 7개 항목 100%를 확인했습니다.
+빨간 스티커를 붙인 막대로 종이 키패드의 숫자를 가리키면, 카메라(OV7670)가 스티커 위치를 찾아 키 입력으로 바꾸고 4자리 비밀번호 도어락을 여닫는 7인 팀 미니 프로젝트입니다. 영상 입력, 빨간색 검출, 중심 좌표 계산, 키 판단, 도어락 FSM, VGA 화면 표시, UART 기록 전송까지 모든 기능을 CPU 없이 SystemVerilog RTL로 구현했습니다.
 
-- **담당 (이도성):** 좌표 판단(`coord_judge.sv`) — 스티커 중심 좌표를 키패드 칸 번호로 바꾸고, 머무르기(약 0.7초)와 버튼 입력으로 키 누름을 판단하는 FSM 설계
-- **팀원:** 정명훈(팀장, 모듈 통합·발표), 김민선(SCCB 카메라 설정), 김해랑(좌표 추출), 김서연(도어락 FSM·PC GUI), 김도현(UART·VGA 오버레이), 김태수(발표 자료·시연 촬영)
+| 핵심 결과 | |
+| --- | --- |
+| 타이밍 (100 MHz) | WNS **+0.497 ns**, 실패 경로 0 |
+| TOP UVM 검증 | 스코어보드 비교 209건 **FAIL 0**, 기능 커버리지 7개 항목 **100%** |
+
+| 담당 | 내용 |
+| --- | --- |
+| **이도성** | **좌표 판단 (`coord_judge.sv`): 스티커 중심 좌표를 키패드 칸 번호로 바꾸고, 머무르기(약 0.7초)와 버튼 입력으로 키 누름을 판단하는 FSM 설계** |
+| 정명훈 (팀장) | 모듈 통합, 타이밍·클럭 정리, 발표 |
+| 김민선 | SCCB 카메라 설정 |
+| 김해랑 | 좌표 추출 |
+| 김서연 | 도어락 FSM, PC GUI |
+| 김도현 | UART, VGA 오버레이 |
+| 김태수 | 발표 자료, 시연 촬영 |
 
 > 📑 발표 자료: [AIR_LOCK.pdf](docs/presentation/AIR_LOCK.pdf) · 시연 영상: [demo.mp4](docs/presentation/demo.mp4)
 
@@ -64,7 +76,7 @@
 | 도어락 | `door_lock.sv`, `door_lock_cu.sv`, `door_lock_dp.sv`, `door_lock_timer.sv` | 김서연 | 제어·데이터·타이머 분리, 비밀번호 확인, 입력 잠김 |
 | UART · 화면 | `uart_gui.sv`, `vga_overlay.sv` | 김도현 | `$K`·`$S`·`$G`·`$P` 패킷 전송, 격자·커서 오버레이 |
 
-## 담당 파트: 좌표 판단 (coord_judge)
+## 좌표 판단: coord_judge (담당: 이도성)
 
 좌표 추출 모듈이 프레임마다 보내 주는 스티커 중심 좌표(`cx`, `cy`, `cvalid`, `c_update`)를 받아, 지금 가리키는 칸(`hover_key`)과 키 입력 펄스(`key_press`, `key_code`)를 만드는 모듈입니다. "0.7초 동안 가리키면 눌린 것으로 본다"는 사람에게는 당연한 동작을, 프레임 수 기준과 재입력 방지 조건까지 상태로 나눠 회로로 옮기는 것이 핵심이었습니다.
 
@@ -141,13 +153,46 @@ end
 
 ### ⑤ 검증
 
-발표 시 12개 키, 버튼, 연속 입력, 경계값을 포함한 20개 항목을 시뮬레이션으로 확인했습니다(PASS). 포트폴리오 정리 과정에서 같은 항목을 [`tb/tb_coord_judge.sv`](tb/tb_coord_judge.sv)로 다시 작성해 Icarus Verilog로 재확인했습니다.
+발표 시 12개 키, 버튼, 연속 입력, 경계값을 포함한 20개 항목을 시뮬레이션으로 확인했습니다(PASS). 저장소의 [`tb/tb_coord_judge.sv`](tb/tb_coord_judge.sv)는 같은 항목을 다시 확인하기 위해 AI의 도움을 받아 작성한 테스트벤치이며, 결과는 아래와 같습니다.
 
 ```
 12개 키 각각 1회 입력·키 값 일치, 경계값 8개, 150프레임 유지 시 1회만 입력,
 버튼 즉시 입력(press_src=1), SW0 꺼짐 시 입력 없음
 → key_press count = 14, FAIL = 0
 ```
+
+## 트러블슈팅 (팀원 담당)
+
+### ① 나눗셈기가 한 클럭 안에 끝나지 않음 (담당: 김해랑)
+
+[![나눗셈기 타이밍](docs/images/troubleshooting/divider_timing.png)](docs/images/troubleshooting/divider_timing.png)
+
+- **현상:** 좌표 추출의 나눗셈기 모듈에서 타이밍 위반 발생 (WNS -54.962 ns, 실패 Endpoint 17개)
+- **원인:** 뺄셈 27단을 한 클럭(10 ns) 안에 모두 처리하려 해 약 65 ns가 필요했음
+- **해결:** 클럭마다 뺄셈 1단씩 처리하고 27클럭 뒤에 결과를 확정하는 순차 나눗셈기로 변경
+
+| 나눗셈기 모듈 단독 | Before | After |
+| --- | --- | --- |
+| WNS | -54.962 ns | +3.749 ns |
+| 실패 Endpoint | 17 | 0 |
+
+### ② SCCB start 신호가 무시됨 (담당: 김민선)
+
+[![SCCB start](docs/images/troubleshooting/sccb_start.png)](docs/images/troubleshooting/sccb_start.png)
+
+- **현상:** start를 보내도 `busy`가 0이고 상태가 IDLE에 머물러 전송이 시작되지 않음
+- **원인:** SCCB master는 tick이 뜰 때만 start를 확인하는데, tick 직후에 나온 짧은 start 펄스는 다음 tick 전에 사라짐
+- **해결:** `busy`가 1이 될 때까지 start를 유지하는 핸드셰이크 구조로 변경
+
+### ③ VGA 픽셀 중간에서 값이 섞임 (팀원 담당)
+
+[![VGA 출력 정렬](docs/images/troubleshooting/vga_pipeline.png)](docs/images/troubleshooting/vga_pipeline.png)
+
+- **현상:** 한 픽셀을 표시하는 중간에 색이 바뀌어 앞뒤 픽셀 값이 섞임
+- **원인:** `rgb`가 동기 신호(`h_sync`, `v_sync`)보다 2클럭 늦게 출력됨
+- **해결:** 출력 파이프라인(`vga_out_pipe`)을 추가해 동기 신호와 `rgb`의 지연을 모두 4클럭으로 맞춤
+
+세 문제 모두 신호가 도착하는 시점이 원인이었습니다.
 
 ## 결과
 
@@ -163,7 +208,7 @@ end
 
 ### TOP 통합 검증 (UVM)
 
-키 12개 × 입력 방식 2종, 도어락 상태 전이 8종, 실패 횟수 0~3회를 한 시나리오로 입력해 스코어보드 비교 209건 FAIL 0, 기능 커버리지 7개 항목 100 %, UVM_ERROR·FATAL 0을 확인했습니다. (UVM 환경 소스는 받은 자료에 포함되어 있지 않아 결과만 싣습니다.)
+키 12개 × 입력 방식 2종, 도어락 상태 전이 8종, 실패 횟수 0~3회를 한 시나리오로 입력해 스코어보드 비교 209건 FAIL 0, 기능 커버리지 7개 항목 100 %, UVM_ERROR·FATAL 0을 확인했습니다. (UVM 환경 소스는 이 저장소에 포함되어 있지 않습니다.)
 
 [![UVM 검증](docs/images/uvm_verification.png)](docs/images/uvm_verification.png)
 
@@ -207,7 +252,7 @@ Basys3_AIR_LOCK/
 │   ├── door_lock.sv  door_lock_cu.sv  door_lock_dp.sv  door_lock_timer.sv
 │   └── uart_gui.sv
 ├── tb/
-│   ├── tb_coord_judge.sv         # 좌표 판단 단독 검사 (포트폴리오 정리 시 재작성)
+│   ├── tb_coord_judge.sv         # 좌표 판단 단독 검사 (AI 도움을 받아 작성)
 │   └── tb_top_air_doorlock.sv    # VGA 오버레이 출력 정렬 확인
 ├── constrs/
 │   └── Basys-3-Master.xdc
